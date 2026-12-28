@@ -1,0 +1,21 @@
+# Downloaded packages: recreated with "npm install"
+node_modules/
+
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.ppk
+*.key
+
+# Generated files
+dist/
+*.log
+*.dump
+
+# Personal editor and system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
