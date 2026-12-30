@@ -1,6 +1,8 @@
 # Student Management Application
 
-This is a full-stack web application where students can register, log in and manage their own profile. I built it with React, Node.js, Express and PostgreSQL. I plan to deploy it on AWS.
+This is a full-stack web application where students can register, log in and manage their own profile. I built it with React, Node.js, Express and PostgreSQL. It runs on AWS Lambda.
+
+**Live site:** https://x6v7yoec4caoo6tnu4ycoprcgm0pwztp.lambda-url.ap-south-1.on.aws/ (on until my assignment demonstration is finished)
 
 ![Student profile page](docs/screenshots/view-profile-desktop.png)
 
@@ -12,11 +14,10 @@ This is a full-stack web application where students can register, log in and man
 | Backend API with login | Completed |
 | React frontend | Completed |
 | Tests | Completed |
-| Neon online database | Completed, tested from my computer |
-| Code for AWS Lambda and Render | Completed, tested only on my computer |
-| AWS deployment | **Not done yet** |
+| Neon online database | Completed |
+| AWS deployment | Completed and tested on the live site |
 
-Right now the project runs only on a local computer. I have not created anything on AWS yet. Section 13 explains how I will deploy it.
+Section 13 explains how I deployed it and how to turn it off.
 
 ## Contents
 
@@ -324,8 +325,7 @@ student-management-aws/
 │   │   ├── lambda.js        # Starting point on AWS Lambda
 │   │   ├── lambdaHandler.js # Turns Lambda events into Express requests
 │   │   ├── server.js        # Starts the API on a local computer
-│   │   ├── site.js          # Serves the React build and the API together
-│   │   └── web.js           # Starting point on Render
+│   │   └── site.js          # Serves the React build and the API together
 │   ├── tests/
 │   └── .env.example         # Sample settings without passwords
 ├── database/
@@ -335,7 +335,8 @@ student-management-aws/
 │   └── 04_tests.sql
 ├── docs/screenshots/
 ├── scripts/
-│   └── build-lambda.ps1     # Creates the zip file for Lambda
+│   ├── build-lambda.ps1     # Creates the zip file for Lambda
+│   └── bundle-lambda.mjs    # Joins the backend into one file
 └── frontend/
     ├── public/              # App icon
     ├── src/
@@ -350,8 +351,6 @@ student-management-aws/
     ├── tests/
     └── vite.config.js
 ```
-
-`render.yaml` in the main folder has the settings for Render.
 
 ## 9. How to run it on Windows
 
@@ -455,7 +454,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 | Tests | How to run | What they check |
 |---|---|---|
-| Backend (31 tests) | `npm test` in `backend` | Models, repositories, all API URLs, access to profiles, CSRF, the failed attempt limit, and the Lambda and Render versions |
+| Backend (29 tests) | `npm test` in `backend` | Models, repositories, all API URLs, access to profiles, CSRF, the failed attempt limit, and the Lambda version |
 | Frontend (4 tests) | `npm test` in `frontend` | The form checks |
 | Database (23 checks) | `psql -U postgres -d student_management -f database/04_tests.sql` in the project folder | The procedures, functions and constraints |
 
@@ -496,31 +495,44 @@ There are more screenshots, including tablet views, in [`docs/screenshots`](docs
 
 ## 13. AWS deployment
 
-> **This part is not done yet.** The Neon database is ready, but I have not created any AWS resources.
+**Live site:** https://x6v7yoec4caoo6tnu4ycoprcgm0pwztp.lambda-url.ap-south-1.on.aws/
+
+I keep the site on only until my assignment demonstration is finished. If it does not open, I have turned it off.
 
 ```mermaid
 flowchart LR
-    User["Browser"] -->|"HTTPS"| Lambda
-    subgraph AWS["AWS (Singapore)"]
-        Lambda["Lambda function<br/>React build and Express API"]
+    User["Browser"] -->|"HTTPS"| URL
+    subgraph AWS["AWS Mumbai (ap-south-1)"]
+        URL["Lambda function URL"] --> Lambda["Lambda function<br/>React build and Express API"]
+        Lambda -->|"logs"| Logs["CloudWatch Logs<br/>kept for 3 days"]
     end
-    Lambda -->|"encrypted, pooled"| Neon[("Neon<br/>PostgreSQL 18")]
+    Lambda -->|"encrypted, pooled"| Neon[("Neon, Singapore<br/>PostgreSQL 18")]
 ```
 
 One Lambda function serves both the React pages and the API. The browser sees one address, as it does during development, so the login cookie stays `SameSite=Strict` and CORS is not needed.
 
+| AWS resource | Name | Settings |
+|---|---|---|
+| Lambda function | `student-management` | Node.js 24, arm64, 512 MB memory, 30-second timeout |
+| Function URL | The live site address above | Public. The app's own login protects the data. |
+| IAM role | `student-management-lambda` | Can only write this function's logs |
+| CloudWatch log group | `/aws/lambda/student-management` | Deletes logs after 3 days |
+
+The project does not use EC2, RDS, API Gateway, S3 or a NAT Gateway.
+
 ### Cost
 
-Normal demo use should stay inside the free limits, but **AWS does not promise a zero bill**. Lambda has no spending limit, and its address is public.
+I expect normal demo use to cost about **$0 to $0.06 a month** before tax. **AWS does not promise a zero bill on a Paid Plan**, and the site is public.
 
-| Service | Free each month | After that |
+| Service | Free allowance each month | Mumbai price after that |
 |---|---|---|
-| Lambda | 1 million requests and 400,000 GB-seconds | Charged |
-| CloudWatch logs | 5 GB | Charged |
-| Data sent to the internet | About 100 GB | Charged. This is the biggest risk if someone floods the site. |
-| Neon Free | 1 GB storage and 100 compute hours per project | Neon pauses. It does not charge. |
+| Lambda requests | 1 million | $0.20 per million |
+| Lambda compute | 400,000 GB-seconds | $0.0000133334 per GB-second |
+| CloudWatch logs | 5 GB | $0.67 per GB |
+| Data sent to the internet | 100 GB | $0.1093 per GB. This is the biggest risk if someone floods the site. |
+| Neon Free | 1 GB storage, 100 compute hours and 5 GB transfer | Neon stops the database or new data. It does not charge. |
 
-To lower the risk, I limit the function to 5 copies and set it to 0 (off) when nobody needs the site.
+These prices are from December 2026. My AWS account can run at most 10 copies of the function at once, which limits how fast costs can grow. I turn the site off when nobody needs it.
 
 ### Step 1: Create the database on Neon
 
@@ -557,51 +569,104 @@ Run this in the project folder. It does not contact AWS.
 powershell -ExecutionPolicy Bypass -File scripts\build-lambda.ps1
 ```
 
-The result is `build\function.zip`. It does not contain `.env`.
+The result is `build\function.zip`, about 490 KB. It does not contain `.env`. The script joins the backend and its packages into one file, because my slow connection could not upload the first 1.8 MB version.
 
-### Step 4: Create the Lambda function
+### Step 4: Create the private function
 
-1. In **Billing > Budgets**, create a budget with email alerts. Alerts can be late, and they do not stop charges.
-2. Change the region to **Singapore (ap-southeast-1)**.
-3. In **Lambda > Create function**, choose **Author from scratch**, the name `student-management`, **Node.js 24.x** and **arm64**. Do not turn on the function URL yet.
-4. In **Code > Upload from > .zip file**, upload `build\function.zip`.
-5. In **Runtime settings**, check that the handler is `index.handler`.
-6. In **Configuration > General configuration**, set the memory to **512 MB** and the timeout to **30 seconds**.
-7. In **Configuration > Concurrency**, reserve **5**. **If AWS does not allow this, stop here**, because the limit is what keeps the cost down.
-8. In **Configuration > Environment variables**, add these:
+Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html). Run all the commands below in the same PowerShell window, in the project folder. `aws login` opens the browser, so no access keys are saved in the project.
 
-| Variable | Value |
-|---|---|
-| `DB_HOST` | The pooled Neon host |
-| `DB_NAME` | `neondb` |
-| `DB_USER` | `student_app` |
-| `DB_PASSWORD` | The password from step 1 |
-| `JWT_SECRET` | A new random value, not the local one |
-| `APP_ORIGIN` | `https://example.invalid` for now |
+```powershell
+aws login --region ap-south-1
+$env:AWS_REGION = 'ap-south-1'
+$env:AWS_PAGER = ''
+$name = 'student-management'
+$account = aws sts get-caller-identity --query Account --output text
+```
+
+Create the log group and a role that can only write to it:
+
+```powershell
+aws logs create-log-group --log-group-name "/aws/lambda/$name"
+aws logs put-retention-policy --log-group-name "/aws/lambda/$name" --retention-in-days 3
+
+@"
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}
+"@ | Set-Content build\trust.json -Encoding ascii
+@"
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],"Resource":"arn:aws:logs:ap-south-1:${account}:log-group:/aws/lambda/${name}:*"}]}
+"@ | Set-Content build\logs.json -Encoding ascii
+
+aws iam create-role --role-name "$name-lambda" --assume-role-policy-document file://build/trust.json --query Role.RoleName
+aws iam put-role-policy --role-name "$name-lambda" --policy-name write-own-logs --policy-document file://build/logs.json
+```
+
+Put the settings in a temporary file. It takes the Neon values from `backend/.env.neon` and creates a new `JWT_SECRET`. **This file has real passwords.** Git ignores the `build` folder, and step 5 deletes the file.
+
+```powershell
+node --env-file=backend/.env.neon -e "const e = process.env; require('fs').writeFileSync('build/env.json', JSON.stringify({ Variables: { DB_HOST: e.DB_HOST, DB_NAME: e.DB_NAME, DB_USER: e.DB_USER, DB_PASSWORD: e.DB_PASSWORD, JWT_SECRET: require('crypto').randomBytes(48).toString('hex'), APP_ORIGIN: 'https://example.invalid' } }))"
+```
+
+Create the function. Keep `--query` in these commands, because without it AWS prints the passwords on the screen. If AWS says the role cannot be assumed, wait 10 seconds and try again.
+
+```powershell
+aws lambda create-function --function-name $name --runtime nodejs24.x --architectures arm64 --handler index.handler --memory-size 512 --timeout 30 --role "arn:aws:iam::${account}:role/$name-lambda" --zip-file fileb://build/function.zip --environment file://build/env.json --query State
+aws lambda wait function-active-v2 --function-name $name
+```
 
 ### Step 5: Make it public
 
-1. In **Configuration > Function URL**, create a URL with auth type **NONE**. Leave CORS off. NONE means anyone can open the site. The app's own login still protects the data.
-2. Copy the URL. Set `APP_ORIGIN` to it, **without the `/` at the end**.
-3. Open the URL. Register, log in, then create, view, edit and refresh a profile.
-4. In **CloudWatch > Log groups**, set `/aws/lambda/student-management` to keep logs for 3 days.
+Create the address, save it as `APP_ORIGIN` without the `/` at the end, and delete the temporary file. The last two commands let anyone open the site.
 
-### Step 6: Turn it off or delete it
+```powershell
+$url = aws lambda create-function-url-config --function-name $name --auth-type NONE --query FunctionUrl --output text
+node -e "const fs = require('fs'), f = 'build/env.json', s = JSON.parse(fs.readFileSync(f)); s.Variables.APP_ORIGIN = process.argv[1].replace(/\/$/, ''); fs.writeFileSync(f, JSON.stringify(s))" $url
+aws lambda update-function-configuration --function-name $name --environment file://build/env.json --query LastUpdateStatus
+aws lambda wait function-updated-v2 --function-name $name
+Remove-Item build\env.json
 
-- **Turn it off:** set the reserved concurrency to **0**. Set it back to **5** to turn it on.
-- **Delete it:** delete the Lambda function, its log group and its IAM role. Then delete the Neon project.
+aws lambda add-permission --function-name $name --statement-id UrlPolicyInvokeURL --action lambda:InvokeFunctionUrl --principal '*' --function-url-auth-type NONE
+aws lambda add-permission --function-name $name --statement-id UrlPolicyInvokeFunction --action lambda:InvokeFunction --principal '*' --invoked-via-function-url
+$url
+```
 
-### Alternative: Render, if the cost must be zero
+Open the address. Register, log in, then create, view, edit and refresh a profile.
 
-AWS cannot promise a zero bill, so I also prepared the site for [Render](https://render.com). Without a payment card, Render says it suspends a free site at its limits and does not charge. **Render is not AWS.**
+### Update the site or read its logs
 
-The free site sleeps after 15 minutes without visitors and takes about a minute to wake up. It includes 5 GB of traffic a month.
+After changing the code, run step 3 again and upload the new zip file:
 
-1. Push this project to GitHub.
-2. Sign up at Render with GitHub. **Do not add a payment card.** If Render asks for one, stop.
-3. Choose **New > Blueprint** and allow access to this repository only. Render reads [`render.yaml`](render.yaml).
-4. Check that the plan is **Free**. Enter `DB_HOST` (the pooled Neon host) and `DB_PASSWORD` (for `student_app`). Render creates `JWT_SECRET` and fills in the site address by itself.
-5. Open the `onrender.com` address and test the site.
+```powershell
+aws lambda update-function-code --function-name $name --zip-file fileb://build/function.zip --query LastUpdateStatus
+aws logs tail "/aws/lambda/$name" --since 1h
+```
+
+### Turn it off or delete it
+
+In a new PowerShell window, run the first block of step 4 again before these commands.
+
+**Turn it off.** The address stays the same:
+
+```powershell
+aws lambda put-function-concurrency --function-name $name --reserved-concurrent-executions 0
+```
+
+**Turn it on again:**
+
+```powershell
+aws lambda delete-function-concurrency --function-name $name
+```
+
+**Delete everything on AWS.** This cannot be undone, and a new deployment gets a different address:
+
+```powershell
+aws lambda delete-function-url-config --function-name $name
+aws lambda delete-function --function-name $name
+aws iam delete-role-policy --role-name "$name-lambda" --policy-name write-own-logs
+aws iam delete-role --role-name "$name-lambda"
+aws logs delete-log-group --log-group-name "/aws/lambda/$name"
+```
+
+The student data stays in Neon. To delete that too, delete the Neon project on its website.
 
 ## Credits
 

@@ -37,20 +37,3 @@ export function createSite(api, publicFolder) {
   });
   return site;
 }
-
-// Render's visitors arrive through Cloudflare, which puts the visitor's real IP
-// address in its own header. Any address the visitor claims is thrown away, so
-// the limit on failed logins cannot be avoided by sending a fake one.
-export function createRenderSite(api, publicFolder) {
-  api.set('trust proxy', 1);
-  const site = express();
-  site.disable('x-powered-by');
-  site.use((req, res, next) => {
-    const visitorIp = req.get('CF-Connecting-IP');
-    if (visitorIp) req.headers['x-forwarded-for'] = visitorIp;
-    else delete req.headers['x-forwarded-for'];
-    next();
-  });
-  site.use(createSite(api, publicFolder));
-  return site;
-}
