@@ -1,32 +1,33 @@
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { Brand } from '../components/Brand.jsx';
-import { Icon } from '../components/Icon.jsx';
-import { StudyIllustration } from '../components/Illustrations.jsx';
+import { Landscape } from '../components/Landscape.jsx';
+import { Reveal } from '../components/Reveal.jsx';
 
-// Split screen for Login and Register. The form appears at <Outlet />.
+// How far the sun has risen on each page. It glides when the page changes.
+const SUN_HEIGHT = {
+  '/login': 0.5,
+  '/register': 1,
+  '/forgot-password': 0.1,
+  '/reset-password': 0.75,
+};
+
+// A landscape with the form on a sheet beside it. The form appears at <Outlet />.
 export function AuthLayout() {
+  const { pathname } = useLocation();
   return (
     <div className="auth">
-      <aside className="auth-side">
+      <div className="auth-scene">
+        <Landscape height={SUN_HEIGHT[pathname] ?? 0.5} />
         <Brand />
-        <div className="auth-pitch">
-          <StudyIllustration />
+        <Reveal className="auth-pitch" order={2}>
           <h2>Your student profile, all in one place</h2>
-          <ul>
-            <li>
-              <Icon name="school" /> Your school, grade and GPA together
-            </li>
-            <li>
-              <Icon name="career" /> The career you are interested in
-            </li>
-            <li>
-              <Icon name="lock" /> A profile that only you can view
-            </li>
-          </ul>
-        </div>
-      </aside>
-      <main className="auth-main">
-        <Outlet />
+          <p>Keep your school, grade, GPA and career interest together. Only you can view them.</p>
+        </Reveal>
+      </div>
+      <main className="auth-sheet">
+        <Reveal key={pathname} className="auth-page">
+          <Outlet />
+        </Reveal>
       </main>
     </div>
   );

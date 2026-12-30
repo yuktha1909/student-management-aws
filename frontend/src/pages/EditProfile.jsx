@@ -2,7 +2,8 @@ import { Navigate, useNavigate } from 'react-router';
 import * as api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLoad } from '../hooks/useLoad.js';
-import { LoadError, LoadingCards } from '../components/Feedback.jsx';
+import { useOneTimeState } from '../hooks/useOneTimeState.js';
+import { FormSkeleton, LoadError } from '../components/Feedback.jsx';
 import { ProfileForm } from '../components/ProfileForm.jsx';
 
 // Loads the saved profile and the dropdown options at the same time.
@@ -29,6 +30,7 @@ export function EditProfile() {
 function EditForm() {
   const { withLogin } = useAuth();
   const navigate = useNavigate();
+  const { field: startAt } = useOneTimeState(); // sent by the links on the profile page
   const { loading, error, data, retry } = useLoad(() => withLogin(loadForm));
 
   async function save(details) {
@@ -43,7 +45,7 @@ function EditForm() {
         <h1>Edit your profile</h1>
         <p className="lead">Update your details, then save your changes.</p>
       </header>
-      {loading && <LoadingCards text="Loading your details…" count={2} />}
+      {loading && <FormSkeleton text="Loading your details…" />}
       {error && <LoadError error={error} onRetry={retry} />}
       {data && (
         <ProfileForm
@@ -52,6 +54,7 @@ function EditForm() {
           onSave={save}
           saveText="Save changes"
           cancelTo="/profile"
+          startAt={startAt}
         />
       )}
     </>

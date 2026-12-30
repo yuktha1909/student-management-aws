@@ -1,14 +1,20 @@
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
+import * as m from 'motion/react-m';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Avatar } from '../components/Avatar.jsx';
+import { useSavedChoice } from '../hooks/useSavedChoice.js';
+import { AccountMenu } from '../components/AccountMenu.jsx';
 import { Brand } from '../components/Brand.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Message } from '../components/Feedback.jsx';
+import { Reveal } from '../components/Reveal.jsx';
 
 // Sidebar and top bar for logged-in pages. The page appears at <Outlet />.
+// On small screens the sidebar becomes a bar at the bottom.
 export function DashboardLayout() {
   const { user, hasProfile, logout } = useAuth();
+  const { pathname } = useLocation();
+  const [collapsed, setCollapsed] = useSavedChoice('sidebar-collapsed', false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState('');
 
@@ -24,60 +30,62 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className="dashboard">
+    <div className={collapsed ? 'dashboard dashboard-collapsed' : 'dashboard'}>
       <aside className="sidebar">
         <Brand />
         <nav aria-label="Main">
-          <NavLink to="/profile" end>
-            <Icon name="user" /> My profile
-          </NavLink>
+          <NavItem to="/profile" icon="user">My profile</NavItem>
           {hasProfile ? (
-            <NavLink to="/profile/edit">
-              <Icon name="edit" /> Edit profile
-            </NavLink>
+            <NavItem to="/profile/edit" icon="edit">Edit profile</NavItem>
           ) : (
-            <NavLink to="/profile/new">
-              <Icon name="plus" /> Create profile
-            </NavLink>
+            <NavItem to="/profile/new" icon="plus">Create profile</NavItem>
           )}
         </nav>
-        <div className="sidebar-status">
-          <Icon name={hasProfile ? 'check' : 'info'} />
-          <p>
-            <strong>{hasProfile ? 'Profile complete' : 'Profile not created'}</strong>
-            {hasProfile ? 'Your details are saved.' : 'Add your details to finish.'}
-          </p>
-        </div>
+        <button
+          type="button"
+          className="nav-item sidebar-toggle"
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <Icon name="panel" />
+          <span>Collapse</span>
+        </button>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
           <Brand />
-          <p className="topbar-title">Student dashboard</p>
-          <div className="account">
-            <Avatar name={user?.fullName} />
-            {user && (
-              <p className="account-name">
-                <strong>{user.fullName}</strong>
-                <span>{user.email}</span>
-              </p>
-            )}
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={handleLogout}
-              disabled={loggingOut}
-            >
-              <Icon name="logout" size={18} />
-              {loggingOut ? 'Logging out…' : 'Log out'}
-            </button>
-          </div>
+          <AccountMenu user={user} loggingOut={loggingOut} onLogout={handleLogout} />
         </header>
         <main className="workspace-main">
           {error && <Message type="error">{error}</Message>}
-          <Outlet />
+          <Reveal key={pathname} className="page">
+            <Outlet />
+          </Reveal>
         </main>
       </div>
     </div>
+  );
+}
+
+// The highlight has one layoutId, so it slides from link to link.
+function NavItem({ to, icon, children }) {
+  return (
+    <NavLink to={to} end className="nav-item" title={children}>
+      {({ isActive }) => (
+        <>
+          {isActive && (
+            <m.span
+              layoutId="nav-highlight"
+              className="nav-highlight"
+              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+            />
+          )}
+          <Icon name={icon} />
+          <span>{children}</span>
+        </>
+      )}
+    </NavLink>
   );
 }

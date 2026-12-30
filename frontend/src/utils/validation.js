@@ -9,7 +9,15 @@ export function validateRegistration({ fullName, email, password, confirmPasswor
   const errors = {};
   if (!fullName.trim()) errors.fullName = 'Enter your full name';
   if (!EMAIL_PATTERN.test(email.trim())) errors.email = 'Enter a valid email address';
+  return { ...errors, ...validateNewPassword({ password, confirmPassword }) };
+}
 
+export function validateForgotPassword({ email }) {
+  return EMAIL_PATTERN.test(email.trim()) ? {} : { email: 'Enter a valid email address' };
+}
+
+export function validateNewPassword({ password, confirmPassword }) {
+  const errors = {};
   if (password.length < 8) {
     errors.password = 'Password must be at least 8 characters';
   } else if (new TextEncoder().encode(password).length > 72) {

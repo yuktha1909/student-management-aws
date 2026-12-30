@@ -10,16 +10,40 @@ export function Loading({ text }) {
 }
 
 // Grey shapes in the layout of the page that is loading.
-export function LoadingCards({ text, count }) {
+export function ProfileSkeleton({ text }) {
   return (
-    <div className="loading-cards" role="status">
+    <div role="status">
       <span className="visually-hidden">{text}</span>
-      {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="card skeleton" aria-hidden="true">
-          <span />
-          <span />
-          <span />
+      <div className="page" aria-hidden="true">
+        <div className="welcome welcome-loading" />
+        <div className="profile-grid">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function FormSkeleton({ text }) {
+  return (
+    <div role="status">
+      <span className="visually-hidden">{text}</span>
+      <div className="form-grid" aria-hidden="true">
+        <SkeletonCard lines={8} />
+        <div className="preview" />
+      </div>
+    </div>
+  );
+}
+
+function SkeletonCard({ lines = 3 }) {
+  return (
+    <div className="card skeleton">
+      {Array.from({ length: lines }, (_, index) => (
+        <span key={index} />
       ))}
     </div>
   );

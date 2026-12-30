@@ -32,6 +32,9 @@ async function request(method, path, body) {
 
 export const register = (details) => request('POST', '/auth/register', details);
 export const login = (details) => request('POST', '/auth/login', details);
+export const forgotPassword = (email) => request('POST', '/auth/forgot-password', { email });
+export const resetPassword = (token, password) =>
+  request('POST', '/auth/reset-password', { token, password });
 export const logout = () => request('POST', '/auth/logout');
 export const createProfile = (details) => request('POST', '/profile', details);
 export const updateProfile = (details) => request('PUT', '/profile', details);

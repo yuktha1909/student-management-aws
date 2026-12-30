@@ -4,12 +4,13 @@ import { useForm } from '../hooks/useForm.js';
 import { validateRegistration } from '../utils/validation.js';
 import { FormField, SubmitButton } from '../components/FormField.jsx';
 import { Message } from '../components/Feedback.jsx';
+import { PasswordProgress } from '../components/PasswordProgress.jsx';
 
 const EMPTY_FORM = { fullName: '', email: '', password: '', confirmPassword: '' };
 
 export function Register() {
   const navigate = useNavigate();
-  const { field, formProps, formError, submitting } = useForm(
+  const { values, field, formProps, formError, submitting } = useForm(
     EMPTY_FORM,
     validateRegistration,
     async ({ fullName, email, password }) => {
@@ -34,7 +35,6 @@ export function Register() {
           icon="lock"
           type="password"
           autoComplete="new-password"
-          hint="At least 8 characters"
           {...field('password')}
         />
         <FormField
@@ -44,6 +44,7 @@ export function Register() {
           autoComplete="new-password"
           {...field('confirmPassword')}
         />
+        <PasswordProgress {...values} />
         <SubmitButton submitting={submitting} submittingText="Creating account…">
           Create account
         </SubmitButton>

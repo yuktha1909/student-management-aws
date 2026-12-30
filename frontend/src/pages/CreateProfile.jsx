@@ -3,7 +3,7 @@ import { Navigate } from 'react-router';
 import * as api from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLoad } from '../hooks/useLoad.js';
-import { LoadError, LoadingCards } from '../components/Feedback.jsx';
+import { FormSkeleton, LoadError } from '../components/Feedback.jsx';
 import { ProfileForm } from '../components/ProfileForm.jsx';
 
 const EMPTY_FORM = { school: '', grade: '', gpa: '', careerInterestId: '' };
@@ -38,7 +38,7 @@ export function CreateProfile() {
         <h1>Create your profile</h1>
         <p className="lead">Tell us about your studies and where you want them to lead.</p>
       </header>
-      {careers.loading && <LoadingCards text="Loading form…" count={2} />}
+      {careers.loading && <FormSkeleton text="Loading form…" />}
       {careers.error && <LoadError error={careers.error} onRetry={careers.retry} />}
       {careers.data && (
         <ProfileForm

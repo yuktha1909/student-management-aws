@@ -16,6 +16,7 @@ This is a full-stack web application where students can register, log in and man
 | Tests | Completed |
 | Neon online database | Completed |
 | AWS deployment | Completed and tested on the live site |
+| Forgot Password | Completed and on the live site |
 
 Section 13 explains how I deployed it and how to turn it off.
 
@@ -51,6 +52,7 @@ My goals for this project were to:
 
 - **Register:** a student signs up with their name, email and password. The same email cannot be used twice.
 - **Log in and log out:** a login lasts for one hour. Refreshing the page does not log the student out.
+- **Forgot password:** the student gets an email with a link to choose a new password. The link works once and expires in 20 minutes.
 - **Create profile:** the student enters their school, grade (9 to 12) and GPA (0.00 to 4.00), and picks a career interest. The career options come from the database.
 - **View profile:** the page shows the GPA as a chart, along with the academic details and career interest.
 - **Edit profile:** the form opens with the saved details already filled in.
@@ -65,6 +67,7 @@ My goals for this project were to:
 | **React 19** | Builds the web pages | I can make small components and reuse them on different pages |
 | **React Router 8** | Moves between pages | Pages change without a full reload, and I can block pages that need a login |
 | **Vite 8** | Runs and builds the frontend | It starts quickly and creates the final build |
+| **Motion 15** | Animates the pages (it was called Framer Motion before) | It gives smooth, natural movement and can turn it off for people who ask for less motion |
 | **Plain CSS** | Styles the pages | The project did not need a UI library |
 | **Node.js** | Runs the backend | I can use JavaScript for both the frontend and the backend |
 | **Express 5** | Handles API requests | It makes routes and middleware simple to write |
@@ -74,6 +77,7 @@ My goals for this project were to:
 | **jsonwebtoken** | Creates and checks login tokens | The server can tell if a token is genuine |
 | **cookie-parser** | Reads cookies | The login token is stored in a cookie |
 | **express-rate-limit** | Limits failed attempts | It makes password guessing much harder |
+| **nodemailer** | Sends the password reset email | It works with Gmail and any other email provider that supports SMTP |
 | **serverless-http** | Connects Express to AWS Lambda | The same Express app works on Lambda without rewriting it |
 
 ## 4. How the application works
@@ -137,15 +141,17 @@ sequenceDiagram
 
 ## 5. Database
 
-There are three tables:
+There are four tables:
 
 - `users` stores the account details.
 - `student_profiles` stores the profile of each student.
 - `career_interests` stores the dropdown options.
+- `password_resets` stores the newest password reset request of each student.
 
 ```mermaid
 erDiagram
     users ||--o| student_profiles : "has"
+    users ||--o| password_resets : "asks for"
     career_interests ||--o{ student_profiles : "chosen in"
     users {
         int user_id PK
@@ -167,6 +173,13 @@ erDiagram
         int career_interest_id PK
         varchar name UK
     }
+    password_resets {
+        int user_id PK, FK
+        varchar token_hash UK
+        timestamptz requested_at
+        timestamptz expires_at
+        timestamptz used_at
+    }
 ```
 
 Some points about the design:
@@ -186,6 +199,8 @@ These save data. They are run with `CALL`.
 | `sp_register_user` | Adds a new user | The new `user_id` |
 | `sp_create_profile` | Adds a student's profile | The new `profile_id` |
 | `sp_update_profile` | Updates the profile of the given user | The `profile_id`, or `NULL` if the user has no profile |
+| `sp_create_password_reset` | Saves the hash of a new reset link | The `user_id`, or `NULL` if the user asked in the last 5 minutes |
+| `sp_reset_password` | Marks a reset link as used and saves the new password | The `user_id`, or `NULL` if the link is unknown, expired or used |
 
 ### Functions
 
@@ -193,7 +208,7 @@ These only read data. They are run with `SELECT`.
 
 | Function | What it does |
 |---|---|
-| `fn_get_user_by_email` | Finds a user when they log in |
+| `fn_get_user_by_email` | Finds a user when they log in or forget their password |
 | `fn_get_profile` | Gets one student's profile, with their name, email and career interest |
 | `fn_get_career_interests` | Gets the dropdown options |
 
@@ -264,6 +279,9 @@ classDiagram
     class UserRepository {
         +findByEmail(email)
     }
+    class PasswordResetRepository {
+        +usePasswordReset(newPassword)
+    }
     class ProfileRepository {
         +update(profile)
         +findByUserId(userId)
@@ -271,8 +289,11 @@ classDiagram
     }
     BaseModel <|-- User
     BaseModel <|-- StudentProfile
+    BaseModel <|-- PasswordResetRequest
+    BaseModel <|-- NewPassword
     BaseRepository <|-- UserRepository
     BaseRepository <|-- ProfileRepository
+    BaseRepository <|-- PasswordResetRepository
 ```
 
 ## 7. Login and security
@@ -285,6 +306,15 @@ This is how login works:
 4. The browser sends this cookie with every API request.
 5. The server checks the token and gets the student's ID from it.
 
+### Forgot password
+
+1. The student enters their email. The reply is the same whether or not an account exists.
+2. If it exists, the server creates a random 256-bit token and saves only its SHA-256 hash.
+3. The student gets an email with a link. The token is after the `#`, so the browser does not send it when it opens the page.
+4. The student chooses a new password. In one step, the database checks the link, marks it as used and saves the new bcrypt hash.
+
+### Security steps
+
 These are the security steps I added:
 
 | Risk | What I did |
@@ -296,6 +326,9 @@ These are the security steps I added:
 | SQL injection | User input is sent to PostgreSQL as parameters. It is never joined into the SQL text. |
 | Password guessing | After 20 failed attempts in 15 minutes, that IP address is blocked for a while. Login and registration are counted separately. |
 | Finding out who has an account from the login page | A wrong password and an unknown email show the same message and take about the same time. |
+| Finding out who has an account from the Forgot Password page | Every email gets the same reply, which takes at least 4 seconds. |
+| Stolen or reused reset links | A link works once, expires in 20 minutes and stops working when a new one is sent. The database has only its hash. |
+| Too many reset emails | Each IP address can ask 5 times in 15 minutes. Each student gets at most one email in 5 minutes. |
 | Wrong data | Data is checked in the browser, on the server and by the database. |
 | Error details leaking | Unexpected errors show only a general message in the browser. |
 | Secrets on GitHub | Passwords and keys are in `backend/.env`, which Git ignores. |
@@ -304,7 +337,8 @@ These are the security steps I added:
 
 - Logging out removes the cookie from the browser. But if someone had already copied the token, it would still work until it expires. That is at most one hour after login.
 - The registration page tells you if an email is already registered.
-- There is no email verification or password reset.
+- There is no email verification.
+- A password reset does not end logins that are already open. They end by themselves within one hour.
 - The failed attempt count is kept in memory. On AWS Lambda, each running copy has its own count, and the count is lost when a copy stops. So the limit is weaker there than on one server.
 
 ## 8. Folder structure
@@ -332,7 +366,8 @@ student-management-aws/
 │   ├── 01_tables.sql
 │   ├── 02_procedures.sql    # Procedures and functions
 │   ├── 03_seed.sql          # Career interests
-│   └── 04_tests.sql
+│   ├── 04_tests.sql
+│   └── 05_password_reset.sql # Forgot Password table and procedures
 ├── docs/screenshots/
 ├── scripts/
 │   ├── build-lambda.ps1     # Creates the zip file for Lambda
@@ -340,11 +375,11 @@ student-management-aws/
 └── frontend/
     ├── public/              # App icon
     ├── src/
-    │   ├── components/      # Form fields, cards, icons, messages
-    │   ├── context/         # Login state used by all pages
+    │   ├── components/      # Form fields, GPA sun, grade path, menus, messages
+    │   ├── context/         # Login state and pop-up messages
     │   ├── hooks/           # Shared form and loading code
     │   ├── layouts/         # Login screen and dashboard layout
-    │   ├── pages/           # Register, Login, Create, View, Edit
+    │   ├── pages/           # Register, Login, passwords, Create, View, Edit
     │   ├── services/        # All API calls
     │   ├── utils/           # Form checks
     │   └── App.jsx          # Page routes
@@ -386,7 +421,10 @@ psql -U postgres -c "CREATE DATABASE student_management;"
 psql -U postgres -d student_management -v ON_ERROR_STOP=1 -f database/01_tables.sql
 psql -U postgres -d student_management -v ON_ERROR_STOP=1 -f database/02_procedures.sql
 psql -U postgres -d student_management -v ON_ERROR_STOP=1 -f database/03_seed.sql
+psql -U postgres -d student_management -v ON_ERROR_STOP=1 -f database/05_password_reset.sql
 ```
+
+`04_tests.sql` is only for testing. If you already had the database before Forgot Password was added, run only the last command.
 
 ### Step 3: Start the backend
 
@@ -443,6 +481,13 @@ The settings are in a file called `backend/.env`. This file has real passwords, 
 | `JWT_SECRET` | *(random text)* | Used to sign login tokens. It must have at least 32 characters. |
 | `APP_ORIGIN` | `http://localhost:5173` | The website address that is allowed to change data |
 | `COOKIE_SECURE` | `false` | Use `false` only for local HTTP. Use `true` with HTTPS. |
+| `SMTP_HOST` | `smtp.gmail.com` | Email server for Forgot Password |
+| `SMTP_PORT` | `465` | Email server port |
+| `SMTP_USER` | *(Gmail address)* | Account that sends the emails |
+| `SMTP_PASSWORD` | *(app password)* | App password of that account, without spaces |
+| `MAIL_FROM` | `'Student Portal <address>'` | Sender shown in the email. Use the same address. |
+
+The five email settings are optional. If all of them are empty, only Forgot Password is switched off.
 
 Run this command to create a random `JWT_SECRET`, then copy the result into `.env`:
 
@@ -450,15 +495,27 @@ Run this command to create a random `JWT_SECRET`, then copy the result into `.en
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
+### Set up Forgot Password emails
+
+1. Create a **new Gmail account** only for this project. An app password can open the whole mailbox, so do not use a personal account.
+2. In that Google account, turn on **2-Step Verification**.
+3. Create an app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+4. Put the five email settings in `backend/.env` and restart the backend. Never put them in any other file in this repository.
+5. Click **Forgot password?** on the login page and check the inbox. Look in the spam folder too.
+
+Gmail is free and allows about 500 emails a day. After that, it stops sending for up to 24 hours and does not charge.
+
+If no email arrives, look for `Password reset email failed` in the backend window. `EAUTH` means that the address or app password is wrong.
+
 ## 11. Testing
 
 | Tests | How to run | What they check |
 |---|---|---|
-| Backend (29 tests) | `npm test` in `backend` | Models, repositories, all API URLs, access to profiles, CSRF, the failed attempt limit, and the Lambda version |
-| Frontend (4 tests) | `npm test` in `frontend` | The form checks |
+| Backend (41 tests) | `npm test` in `backend` | Models, repositories, all API URLs, access to profiles, CSRF, the failed attempt limit, Forgot Password, and the Lambda version |
+| Frontend (6 tests) | `npm test` in `frontend` | The form checks |
 | Database (23 checks) | `psql -U postgres -d student_management -f database/04_tests.sql` in the project folder | The procedures, functions and constraints |
 
-- The backend tests need the database and the `.env` file. They delete the test accounts they create.
+- The backend tests need the database and the `.env` file. They delete the test accounts they create and never send real emails.
 - The database checks print some `ERROR` lines on purpose. This shows that PostgreSQL rejects wrong data. Each check says what result to expect, and all changes are undone at the end.
 
 To create the final build of the frontend, run `npm run build` in `frontend`.
@@ -538,12 +595,12 @@ These prices are from December 2026. My AWS account can run at most 10 copies of
 
 1. Create a project at [neon.com](https://neon.com) on the **Free** plan. Choose **AWS Singapore**. It does not need a card. My project uses PostgreSQL 18, which Neon selected.
 2. Use the `neondb` database that Neon creates.
-3. In the SQL Editor, run `01_tables.sql`, `02_procedures.sql` and `03_seed.sql` in this order.
+3. In the SQL Editor, run `01_tables.sql`, `02_procedures.sql`, `03_seed.sql` and `05_password_reset.sql` in this order.
 4. Create a user that can do only what the app needs. Use a long random password and do not save it in this repository.
 
 ```sql
 CREATE ROLE student_app LOGIN PASSWORD 'your-long-random-password';
-GRANT SELECT, INSERT, UPDATE ON users, student_profiles TO student_app;
+GRANT SELECT, INSERT, UPDATE ON users, student_profiles, password_resets TO student_app;
 GRANT SELECT ON career_interests TO student_app;
 ```
 
@@ -569,7 +626,7 @@ Run this in the project folder. It does not contact AWS.
 powershell -ExecutionPolicy Bypass -File scripts\build-lambda.ps1
 ```
 
-The result is `build\function.zip`, about 490 KB. It does not contain `.env`. The script joins the backend and its packages into one file, because my slow connection could not upload the first 1.8 MB version.
+The result is `build\function.zip`, about 570 KB. It does not contain `.env`. The script joins the backend and its packages into one file, because my slow connection could not upload the first 1.8 MB version.
 
 ### Step 4: Create the private function
 
@@ -600,10 +657,10 @@ aws iam create-role --role-name "$name-lambda" --assume-role-policy-document fil
 aws iam put-role-policy --role-name "$name-lambda" --policy-name write-own-logs --policy-document file://build/logs.json
 ```
 
-Put the settings in a temporary file. It takes the Neon values from `backend/.env.neon` and creates a new `JWT_SECRET`. **This file has real passwords.** Git ignores the `build` folder, and step 5 deletes the file.
+Put the settings in a temporary file. It takes the Neon and email values from `backend/.env.neon` and creates a new `JWT_SECRET`. **This file has real passwords.** Git ignores the `build` folder, and step 5 deletes the file.
 
 ```powershell
-node --env-file=backend/.env.neon -e "const e = process.env; require('fs').writeFileSync('build/env.json', JSON.stringify({ Variables: { DB_HOST: e.DB_HOST, DB_NAME: e.DB_NAME, DB_USER: e.DB_USER, DB_PASSWORD: e.DB_PASSWORD, JWT_SECRET: require('crypto').randomBytes(48).toString('hex'), APP_ORIGIN: 'https://example.invalid' } }))"
+node --env-file=backend/.env.neon -e "const e = process.env; require('fs').writeFileSync('build/env.json', JSON.stringify({ Variables: { DB_HOST: e.DB_HOST, DB_NAME: e.DB_NAME, DB_USER: e.DB_USER, DB_PASSWORD: e.DB_PASSWORD, SMTP_HOST: e.SMTP_HOST, SMTP_PORT: e.SMTP_PORT, SMTP_USER: e.SMTP_USER, SMTP_PASSWORD: e.SMTP_PASSWORD, MAIL_FROM: e.MAIL_FROM, JWT_SECRET: require('crypto').randomBytes(48).toString('hex'), APP_ORIGIN: 'https://example.invalid' } }))"
 ```
 
 Create the function. Keep `--query` in these commands, because without it AWS prints the passwords on the screen. If AWS says the role cannot be assumed, wait 10 seconds and try again.
@@ -670,4 +727,7 @@ The student data stays in Neon. To delete that too, delete the Neon project on i
 
 ## Credits
 
-The font is [Figtree](https://github.com/erikdkennedy/figtree). It is free to use under the [SIL Open Font License](frontend/src/assets/figtree-LICENSE.txt).
+The fonts are free to use under the SIL Open Font License:
+
+- [Figtree](https://github.com/erikdkennedy/figtree) for text ([license](frontend/src/assets/figtree-LICENSE.txt))
+- Familjen Grotesk for headings ([license](frontend/src/assets/familjen-grotesk-LICENSE.txt))

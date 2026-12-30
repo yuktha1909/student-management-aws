@@ -35,6 +35,9 @@ export function Login() {
           autoComplete="current-password"
           {...field('password')}
         />
+        <p className="forgot">
+          <Link to="/forgot-password">Forgot password?</Link>
+        </p>
         <SubmitButton submitting={submitting} submittingText="Logging in…">
           Log in
         </SubmitButton>

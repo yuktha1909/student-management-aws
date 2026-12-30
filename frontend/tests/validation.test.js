@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateLogin, validateProfile, validateRegistration } from '../src/utils/validation.js';
+import {
+  validateForgotPassword, validateLogin, validateNewPassword, validateProfile, validateRegistration,
+} from '../src/utils/validation.js';
 
 const account = {
   fullName: 'Asha Rao', email: 'asha@example.com', password: 'password-123', confirmPassword: 'password-123',
@@ -25,6 +27,17 @@ test('passwords must match and fit the bcrypt limit', () => {
   assert.ok(validateRegistration({ ...account, confirmPassword: 'different' }).confirmPassword);
   const long = 'é'.repeat(37); // 37 characters but 74 bytes
   assert.ok(validateRegistration({ ...account, password: long, confirmPassword: long }).password);
+});
+
+test('forgot password needs a valid email', () => {
+  assert.deepEqual(validateForgotPassword({ email: ' asha@example.com ' }), {});
+  for (const email of ['', 'asha', 'asha@example']) assert.ok(validateForgotPassword({ email }).email, email);
+});
+
+test('a new password follows the registration rules', () => {
+  assert.deepEqual(validateNewPassword(account), {});
+  assert.ok(validateNewPassword({ password: 'short', confirmPassword: 'short' }).password);
+  assert.ok(validateNewPassword({ password: 'password-123', confirmPassword: '' }).confirmPassword);
 });
 
 test('GPA limits', () => {
