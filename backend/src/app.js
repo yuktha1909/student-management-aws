@@ -1,10 +1,14 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { UserRepository } from './repositories/UserRepository.js';
+import { PasswordResetRepository } from './repositories/PasswordResetRepository.js';
 import { ProfileRepository } from './repositories/ProfileRepository.js';
 import { AuthService } from './services/AuthService.js';
+import { MailService } from './services/MailService.js';
+import { PasswordResetService } from './services/PasswordResetService.js';
 import { ProfileService } from './services/ProfileService.js';
 import { AuthController } from './controllers/AuthController.js';
+import { PasswordResetController } from './controllers/PasswordResetController.js';
 import { ProfileController } from './controllers/ProfileController.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { profileRoutes } from './routes/profileRoutes.js';
@@ -13,10 +17,19 @@ import { requireSameOrigin } from './middleware/requireSameOrigin.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 // Connects all the parts. Kept apart from server.js so tests can use it too.
-export function createApp(pool, settings) {
-  const authService = new AuthService(new UserRepository(pool), settings.jwtSecret);
+// Tests pass their own mailService, so they never send real emails.
+export function createApp(pool, settings, mailService = settings.mail && new MailService(settings.mail)) {
+  const users = new UserRepository(pool);
+  const authService = new AuthService(users, settings.jwtSecret);
+  const passwordResetService = new PasswordResetService(
+    users,
+    new PasswordResetRepository(pool),
+    mailService,
+    settings,
+  );
   const profileService = new ProfileService(new ProfileRepository(pool));
   const authController = new AuthController(authService, settings.cookieSecure);
+  const passwordResetController = new PasswordResetController(passwordResetService);
   const profileController = new ProfileController(profileService);
 
   const app = express();
@@ -33,7 +46,7 @@ export function createApp(pool, settings) {
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());
 
-  app.use('/api/auth', authRoutes(authController));
+  app.use('/api/auth', authRoutes(authController, passwordResetController));
   app.use('/api', profileRoutes(profileController, requireLogin(authService)));
 
   app.use(notFound);

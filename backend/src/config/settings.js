@@ -8,6 +8,20 @@ function required(name) {
   return value;
 }
 
+// Email is optional: without these settings the rest of the site still works.
+// A half-finished setup is a mistake, so it stops the server.
+function loadMailSettings() {
+  const names = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD', 'MAIL_FROM'];
+  if (names.every((name) => !process.env[name])) return null;
+  return {
+    host: required('SMTP_HOST'),
+    port: Number(required('SMTP_PORT')),
+    user: required('SMTP_USER'),
+    password: required('SMTP_PASSWORD'),
+    from: required('MAIL_FROM'),
+  };
+}
+
 export function loadSettings() {
   const jwtSecret = required('JWT_SECRET');
   if (jwtSecret.length < 32) {
@@ -20,6 +34,8 @@ export function loadSettings() {
     appOrigin: required('APP_ORIGIN'),
     // Secure unless it is deliberately switched off for local development.
     cookieSecure: process.env.COOKIE_SECURE !== 'false',
+    mail: loadMailSettings(),
+    resetMinimumWait: 4000, // milliseconds; see PasswordResetService
     database: {
       host: required('DB_HOST'),
       port: Number(process.env.DB_PORT || 5432),

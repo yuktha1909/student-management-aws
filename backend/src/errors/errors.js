@@ -27,6 +27,18 @@ export class ValidationError extends AppError {
   }
 }
 
+export class ResetLinkError extends AppError {
+  constructor() {
+    super('This reset link is invalid or has expired. Please request a new one.', 400);
+  }
+}
+
+export class UnavailableError extends AppError {
+  constructor(message) {
+    super(message, 503);
+  }
+}
+
 export class AuthenticationError extends AppError {
   constructor(message = 'Please log in to continue') {
     super(message, 401);

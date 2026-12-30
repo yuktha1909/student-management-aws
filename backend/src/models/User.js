@@ -25,7 +25,7 @@ export class User extends BaseModel {
     if (passwordError) errors.password = passwordError;
     if (Object.keys(errors).length > 0) throw new ValidationError(errors);
 
-    user.#passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    user.#passwordHash = await User.hashPassword(password);
     return user;
   }
 
@@ -43,6 +43,12 @@ export class User extends BaseModel {
     return typeof email === 'string' ? email.trim().toLowerCase() : email;
   }
 
+  static checkEmail(email) {
+    const emailError = checkText(email, 'Email', 255);
+    if (emailError) return emailError;
+    return EMAIL_PATTERN.test(email) ? null : 'Enter a valid email address';
+  }
+
   static checkPassword(password) {
     if (typeof password !== 'string' || password.length < 8) {
       return 'Password must be at least 8 characters';
@@ -54,6 +60,10 @@ export class User extends BaseModel {
     return null;
   }
 
+  static hashPassword(password) {
+    return bcrypt.hash(password, BCRYPT_ROUNDS);
+  }
+
   verifyPassword(password) {
     return bcrypt.compare(password, this.#passwordHash);
   }
@@ -63,9 +73,8 @@ export class User extends BaseModel {
     const nameError = checkText(this.fullName, 'Full name', 100);
     if (nameError) errors.fullName = nameError;
 
-    const emailError = checkText(this.email, 'Email', 255);
+    const emailError = User.checkEmail(this.email);
     if (emailError) errors.email = emailError;
-    else if (!EMAIL_PATTERN.test(this.email)) errors.email = 'Enter a valid email address';
     return errors;
   }
 
