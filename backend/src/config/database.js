@@ -4,9 +4,9 @@ import pg from 'pg';
 // which is faster than connecting again for every request.
 export function createPool(databaseSettings) {
   const pool = new pg.Pool({
-    ...databaseSettings,
     max: 10,
     connectionTimeoutMillis: 5000,
+    ...databaseSettings, // listed last, so lambda.js can replace the values above
   });
 
   // Without this, losing an idle connection would crash the whole server.

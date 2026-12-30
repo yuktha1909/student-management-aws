@@ -26,6 +26,8 @@ export function loadSettings() {
       database: required('DB_NAME'),
       user: required('DB_USER'),
       password: required('DB_PASSWORD'),
+      // Encrypts the connection and checks the certificate. Neon needs this.
+      ssl: process.env.DB_SSL === 'true',
     },
   };
 }

@@ -1,0 +1,24 @@
+# Settings for hosting the site on Render's Free plan. No passwords are stored here.
+services:
+  - type: web
+    name: student-management
+    runtime: node
+    plan: free
+    region: singapore
+    autoDeployTrigger: "off" # deploy only when I ask
+    buildCommand: npm ci --prefix frontend --include=dev && npm run build --prefix frontend && npm ci --prefix backend --omit=dev
+    startCommand: node backend/src/web.js
+    healthCheckPath: /login # a React page, so the check does not keep the database awake
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: DB_NAME
+        value: neondb
+      - key: DB_USER
+        value: student_app
+      - key: DB_HOST
+        sync: false # Render asks for this value
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

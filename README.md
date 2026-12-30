@@ -12,9 +12,11 @@ This is a full-stack web application where students can register, log in and man
 | Backend API with login | Completed |
 | React frontend | Completed |
 | Tests | Completed |
-| AWS deployment | **Planned, not done yet** |
+| Neon online database | Completed, tested from my computer |
+| Code for AWS Lambda and Render | Completed, tested only on my computer |
+| AWS deployment | **Not done yet** |
 
-Right now the project runs only on a local computer. I have not created anything on AWS yet. Section 13 explains my deployment plan.
+Right now the project runs only on a local computer. I have not created anything on AWS yet. Section 13 explains how I will deploy it.
 
 ## Contents
 
@@ -30,7 +32,7 @@ Right now the project runs only on a local computer. I have not created anything
 10. [Environment variables](#10-environment-variables)
 11. [Testing](#11-testing)
 12. [Screenshots](#12-screenshots)
-13. [AWS deployment plan](#13-aws-deployment-plan)
+13. [AWS deployment](#13-aws-deployment)
 
 ## 1. About the project
 
@@ -71,6 +73,7 @@ My goals for this project were to:
 | **jsonwebtoken** | Creates and checks login tokens | The server can tell if a token is genuine |
 | **cookie-parser** | Reads cookies | The login token is stored in a cookie |
 | **express-rate-limit** | Limits failed attempts | It makes password guessing much harder |
+| **serverless-http** | Connects Express to AWS Lambda | The same Express app works on Lambda without rewriting it |
 
 ## 4. How the application works
 
@@ -301,6 +304,7 @@ These are the security steps I added:
 - Logging out removes the cookie from the browser. But if someone had already copied the token, it would still work until it expires. That is at most one hour after login.
 - The registration page tells you if an email is already registered.
 - There is no email verification or password reset.
+- The failed attempt count is kept in memory. On AWS Lambda, each running copy has its own count, and the count is lost when a copy stops. So the limit is weaker there than on one server.
 
 ## 8. Folder structure
 
@@ -317,7 +321,11 @@ student-management-aws/
 │   │   ├── routes/          # API URLs
 │   │   ├── services/        # Login and profile rules
 │   │   ├── app.js           # Connects all the parts
-│   │   └── server.js        # Starts the API
+│   │   ├── lambda.js        # Starting point on AWS Lambda
+│   │   ├── lambdaHandler.js # Turns Lambda events into Express requests
+│   │   ├── server.js        # Starts the API on a local computer
+│   │   ├── site.js          # Serves the React build and the API together
+│   │   └── web.js           # Starting point on Render
 │   ├── tests/
 │   └── .env.example         # Sample settings without passwords
 ├── database/
@@ -326,6 +334,8 @@ student-management-aws/
 │   ├── 03_seed.sql          # Career interests
 │   └── 04_tests.sql
 ├── docs/screenshots/
+├── scripts/
+│   └── build-lambda.ps1     # Creates the zip file for Lambda
 └── frontend/
     ├── public/              # App icon
     ├── src/
@@ -340,6 +350,8 @@ student-management-aws/
     ├── tests/
     └── vite.config.js
 ```
+
+`render.yaml` in the main folder has the settings for Render.
 
 ## 9. How to run it on Windows
 
@@ -427,6 +439,7 @@ The settings are in a file called `backend/.env`. This file has real passwords, 
 | `DB_NAME` | `student_management` | Database name |
 | `DB_USER` | `postgres` | Database user |
 | `DB_PASSWORD` | *(your password)* | Database password. Put it in single quotes if it has `#` or spaces. |
+| `DB_SSL` | `false` | Use `true` for an online database such as Neon. Lambda always encrypts the connection. |
 | `PORT` | `5000` | Port used by the API |
 | `JWT_SECRET` | *(random text)* | Used to sign login tokens. It must have at least 32 characters. |
 | `APP_ORIGIN` | `http://localhost:5173` | The website address that is allowed to change data |
@@ -442,7 +455,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 | Tests | How to run | What they check |
 |---|---|---|
-| Backend (24 tests) | `npm test` in `backend` | Models, repositories, all API URLs, access to profiles, CSRF and the failed attempt limit |
+| Backend (31 tests) | `npm test` in `backend` | Models, repositories, all API URLs, access to profiles, CSRF, the failed attempt limit, and the Lambda and Render versions |
 | Frontend (4 tests) | `npm test` in `frontend` | The form checks |
 | Database (23 checks) | `psql -U postgres -d student_management -f database/04_tests.sql` in the project folder | The procedures, functions and constraints |
 
@@ -481,41 +494,114 @@ The student in these screenshots is test data.
 
 There are more screenshots, including tablet views, in [`docs/screenshots`](docs/screenshots).
 
-## 13. AWS deployment plan
+## 13. AWS deployment
 
-> **This part is not done yet.** I have not created any AWS resources. This is only my plan.
+> **This part is not done yet.** The Neon database is ready, but I have not created any AWS resources.
 
 ```mermaid
 flowchart LR
-    User["Browser"] -->|"HTTPS (method to be decided)"| Nginx
-    subgraph AWS["AWS (planned)"]
-        subgraph EC2["EC2 instance"]
-            Nginx["Nginx<br/>serves the React build"] -->|"/api"| Node["Express API"]
-        end
-        Node -->|"port 5432, private"| RDS[("RDS<br/>PostgreSQL 17")]
+    User["Browser"] -->|"HTTPS"| Lambda
+    subgraph AWS["AWS (Singapore)"]
+        Lambda["Lambda function<br/>React build and Express API"]
     end
+    Lambda -->|"encrypted, pooled"| Neon[("Neon<br/>PostgreSQL 18")]
 ```
 
-| AWS service | What I plan to use it for | Why |
+One Lambda function serves both the React pages and the API. The browser sees one address, as it does during development, so the login cookie stays `SameSite=Strict` and CORS is not needed.
+
+### Cost
+
+Normal demo use should stay inside the free limits, but **AWS does not promise a zero bill**. Lambda has no spending limit, and its address is public.
+
+| Service | Free each month | After that |
 |---|---|---|
-| **EC2** | One small server to run Nginx and Express | It is simple to understand and costs less than a bigger setup |
-| **RDS for PostgreSQL 17** | The database, which will not be open to the public | AWS can handle the backups, and the data stays separate from the web server |
-| **Security groups** | Allow web traffic to EC2, SSH only from my IP address, and database access only from EC2 | They control who can connect |
-| **IAM** | Using AWS without the root account | It is safer |
+| Lambda | 1 million requests and 400,000 GB-seconds | Charged |
+| CloudWatch logs | 5 GB | Charged |
+| Data sent to the internet | About 100 GB | Charged. This is the biggest risk if someone floods the site. |
+| Neon Free | 1 GB storage and 100 compute hours per project | Neon pauses. It does not charge. |
 
-### Steps I plan to follow
+To lower the risk, I limit the function to 5 copies and set it to 0 (off) when nobody needs the site.
 
-- [ ] Set a billing alert, and check the cost and my available credits.
-- [ ] Create the security groups, the RDS database and the EC2 server.
-- [ ] Run the SQL scripts on RDS. Create a database user that has only the permissions the app needs.
-- [ ] Add an encrypted database connection to the backend.
-- [ ] Install Node.js and Nginx on EC2, and get the code from GitHub.
-- [ ] Create `backend/.env` on the server with the production values, including `COOKIE_SECURE=true`.
-- [ ] Build the frontend. Set up Nginx to serve it and to pass `/api` requests to Express.
-- [ ] Run Express as a service, so it starts again if it stops.
-- [ ] Decide how to set up HTTPS. CloudFront is one option, but the connection from CloudFront to EC2 must also be secure.
-- [ ] Test everything on the public address: register, log in, and create, view and edit a profile.
-- [ ] Delete the AWS resources when I no longer need them, so I am not charged.
+### Step 1: Create the database on Neon
+
+1. Create a project at [neon.com](https://neon.com) on the **Free** plan. Choose **AWS Singapore**. It does not need a card. My project uses PostgreSQL 18, which Neon selected.
+2. Use the `neondb` database that Neon creates.
+3. In the SQL Editor, run `01_tables.sql`, `02_procedures.sql` and `03_seed.sql` in this order.
+4. Create a user that can do only what the app needs. Use a long random password and do not save it in this repository.
+
+```sql
+CREATE ROLE student_app LOGIN PASSWORD 'your-long-random-password';
+GRANT SELECT, INSERT, UPDATE ON users, student_profiles TO student_app;
+GRANT SELECT ON career_interests TO student_app;
+```
+
+5. Click **Connect** and copy the **pooled** host name. It contains `-pooler`.
+
+### Step 2: Test Neon from the local computer
+
+Copy `backend/.env` to `backend/.env.neon`. Git ignores both files. In the copy, set `DB_HOST` to the pooled host, `DB_NAME` to `neondb`, `DB_USER` to `student_app`, `DB_PASSWORD` to its password and `DB_SSL` to `true`. Stop the normal backend and run this in `backend`:
+
+```powershell
+node --env-file=.env.neon src/server.js
+```
+
+Start the frontend as usual, then register, log in and save a profile.
+
+Do not run the tests with these values. The tests delete their own accounts, and `student_app` is not allowed to delete.
+
+### Step 3: Create the zip file
+
+Run this in the project folder. It does not contact AWS.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-lambda.ps1
+```
+
+The result is `build\function.zip`. It does not contain `.env`.
+
+### Step 4: Create the Lambda function
+
+1. In **Billing > Budgets**, create a budget with email alerts. Alerts can be late, and they do not stop charges.
+2. Change the region to **Singapore (ap-southeast-1)**.
+3. In **Lambda > Create function**, choose **Author from scratch**, the name `student-management`, **Node.js 24.x** and **arm64**. Do not turn on the function URL yet.
+4. In **Code > Upload from > .zip file**, upload `build\function.zip`.
+5. In **Runtime settings**, check that the handler is `index.handler`.
+6. In **Configuration > General configuration**, set the memory to **512 MB** and the timeout to **30 seconds**.
+7. In **Configuration > Concurrency**, reserve **5**. **If AWS does not allow this, stop here**, because the limit is what keeps the cost down.
+8. In **Configuration > Environment variables**, add these:
+
+| Variable | Value |
+|---|---|
+| `DB_HOST` | The pooled Neon host |
+| `DB_NAME` | `neondb` |
+| `DB_USER` | `student_app` |
+| `DB_PASSWORD` | The password from step 1 |
+| `JWT_SECRET` | A new random value, not the local one |
+| `APP_ORIGIN` | `https://example.invalid` for now |
+
+### Step 5: Make it public
+
+1. In **Configuration > Function URL**, create a URL with auth type **NONE**. Leave CORS off. NONE means anyone can open the site. The app's own login still protects the data.
+2. Copy the URL. Set `APP_ORIGIN` to it, **without the `/` at the end**.
+3. Open the URL. Register, log in, then create, view, edit and refresh a profile.
+4. In **CloudWatch > Log groups**, set `/aws/lambda/student-management` to keep logs for 3 days.
+
+### Step 6: Turn it off or delete it
+
+- **Turn it off:** set the reserved concurrency to **0**. Set it back to **5** to turn it on.
+- **Delete it:** delete the Lambda function, its log group and its IAM role. Then delete the Neon project.
+
+### Alternative: Render, if the cost must be zero
+
+AWS cannot promise a zero bill, so I also prepared the site for [Render](https://render.com). Without a payment card, Render says it suspends a free site at its limits and does not charge. **Render is not AWS.**
+
+The free site sleeps after 15 minutes without visitors and takes about a minute to wake up. It includes 5 GB of traffic a month.
+
+1. Push this project to GitHub.
+2. Sign up at Render with GitHub. **Do not add a payment card.** If Render asks for one, stop.
+3. Choose **New > Blueprint** and allow access to this repository only. Render reads [`render.yaml`](render.yaml).
+4. Check that the plan is **Free**. Enter `DB_HOST` (the pooled Neon host) and `DB_PASSWORD` (for `student_app`). Render creates `JWT_SECRET` and fills in the site address by itself.
+5. Open the `onrender.com` address and test the site.
 
 ## Credits
 
